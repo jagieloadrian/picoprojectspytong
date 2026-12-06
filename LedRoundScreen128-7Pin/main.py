@@ -152,7 +152,7 @@ def connect_wifi(env):
                      bssid=bytes.fromhex(bssid.replace(':', '')) if bssid else None)
         for _ in range(WIFI_TIMEOUT_S):
             if wlan.isconnected():
-                print('WiFi IP:', wlan.ifconfig()[0])
+                print('WiFi ip/mask/gateway/dns:', wlan.ifconfig())
                 return True
             time.sleep(1)
     except OSError as e:

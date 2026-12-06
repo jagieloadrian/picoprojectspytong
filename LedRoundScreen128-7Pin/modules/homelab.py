@@ -42,11 +42,21 @@ def http_get(url):
     """(status, body) of 'GET url' over HTTP/1.1 with 'Connection: close', so the body ends with the connection."""
     _, host, port, path = parse_url(url)
     s = socket.socket()
+    step = 'DNS ' + host
     try:
         s.settimeout(TIMEOUT_S)
-        s.connect(socket.getaddrinfo(host, port)[0][-1])
+        addr = socket.getaddrinfo(host, port)[0][-1]
+        step = 'connect %s:%d' % addr
+        print('HTTP', step)
+        s.connect(addr)
+        step = 'read %s:%d' % addr
         s.write(('GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n' % (path, host)).encode())
-        return read_response(s)
+        status, body = read_response(s)
+        print('HTTP', status, len(body), 'bytes')
+        return status, body
+    except OSError as e:
+        print('HTTP', step, 'failed:', e)
+        raise OSError('%s: %s' % (step, e))
     finally:
         s.close()
 
@@ -84,6 +94,7 @@ if __name__ == '__main__':
                                     ('SecretStore', 'vault', 'Vault is sealed', False),
                                     ('Kustomization', 'apps', '', True)]
     assert fetch('http://127.0.0.1:1/')[0][3] is False
+    assert fetch('http://127.0.0.1:1/')[0][2].startswith('connect 127.0.0.1:1: ')
     from io import BytesIO
     assert read_response(BytesIO(b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n'
                                  b'5\r\nhello\r\n6;ext=1\r\n world\r\n0\r\n\r\n')) == (200, b'hello world')
