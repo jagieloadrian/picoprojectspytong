@@ -163,7 +163,7 @@ def connect_wifi(env):
 def refresh(env):
     if not connect_wifi(env):
         return [('WiFi', env['ssid'], 'Not connected', False)]
-    return fetch(env['status'])
+    return fetch(env['status'], env.get('connect', ''))  # ponytail: 'connect' only while rpi5-ai is on WiFi
 
 
 def main():
