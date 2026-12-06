@@ -10,7 +10,7 @@ from modules.gc9a01py import color565
 from modules.homelab import fetch
 
 SLIDE_S = 4
-REFRESH_S = 20 * 60
+REFRESH_S = 5 * 60
 WIFI_TIMEOUT_S = 15
 SWAP_RED_BLUE = False  # ponytail: calibration knob, set True if the panel shows red as blue
 TEXT_RADIUS = 100
