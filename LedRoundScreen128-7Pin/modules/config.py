@@ -2,12 +2,12 @@ from machine import Pin, SPI
 
 from modules import gc9a01py
 
-SPI_SCK = Pin(2)
-SPI_MOSI = Pin(3)
-TFT_CS   = Pin(1, Pin.OUT)
-TFT_DC   = Pin(4, Pin.OUT)
-TFT_RST  = Pin(6, Pin.OUT)
-# TFT_BL  = 12
+# ESP32-C3 Super Mini wiring (GC9A01 7-pin module, no backlight pin)
+SPI_SCK = Pin(4)    # SCL
+SPI_MOSI = Pin(3)   # SDA
+TFT_CS   = Pin(0, Pin.OUT)
+TFT_DC   = Pin(1, Pin.OUT)
+TFT_RST  = Pin(10, Pin.OUT)
 
 
 def getSpi():
