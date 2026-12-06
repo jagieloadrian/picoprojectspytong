@@ -1,59 +1,142 @@
-import binascii
-import gc
 import json
 import math
 import time
 
 import network
-import ntptime
 
-from modules import vga2_16x16 as font
+from modules import roboto_14 as body_font, roboto_20 as title_font
 from modules.config import getSpi, getDisplay
-from modules.gc9a01py import BLACK, GREEN, RED, WHITE
-from modules.homelab import cluster_items, http_status
+from modules.gc9a01py import color565
+from modules.homelab import fetch
 
-SLIDE_S = 3
-REFRESH_S = 60
+SLIDE_S = 4
+REFRESH_S = 20 * 60
 WIFI_TIMEOUT_S = 15
-REQUIRED = ('ssid', 'api', 'token', 'ca', 'gateway')
+SWAP_RED_BLUE = False  # ponytail: calibration knob, set True if the panel shows red as blue
+TEXT_RADIUS = 100
+RING_RADIUS = 113
+
+
+def rgb(hex_color):
+    red, green, blue = hex_color >> 16, hex_color >> 8 & 0xff, hex_color & 0xff
+    return color565(blue, green, red) if SWAP_RED_BLUE else color565(red, green, blue)
+
+
+# Material 3 dark tonal roles: container (background), on-container (text), tone 80 accent, tone 40 tonal
+OK = {'bg': rgb(0x0F5223), 'on': rgb(0xB7F1C1), 'accent': rgb(0x8CD89A), 'tonal': rgb(0x226B37)}
+ERROR = {'bg': rgb(0x8C1D18), 'on': rgb(0xF9DEDC), 'accent': rgb(0xF2B8B5), 'tonal': rgb(0xB3261E)}
+NEUTRAL = {'bg': rgb(0x141218), 'on': rgb(0xE6E0E9), 'accent': rgb(0xD0BCFF), 'tonal': rgb(0x4A4458)}
+RING = [(120 + int(RING_RADIUS * math.sin(math.radians(deg))), 120 - int(RING_RADIUS * math.cos(math.radians(deg))))
+        for deg in range(0, 360, 2)]
 
 display = getDisplay(getSpi())
 
 
-def show(lines, bg=BLACK):
-    """lines: [(text, color)], centered and clipped to the visible circle."""
-    display.fill(bg)
-    top = 120 - len(lines) * 10
-    for i, (text, color) in enumerate(lines):
-        y = top + i * 20
-        dy = max(abs(y - 120), abs(y - 104))
-        text = text[:int(2 * math.sqrt(118 * 118 - dy * dy)) // 16]
-        display.text(font, text, 120 - len(text) * 8, y, color, bg)
+def disc(cx, cy, r, color):
+    for dy in range(-r, r + 1):
+        w = int(math.sqrt(r * r - dy * dy))
+        display.hline(cx - w, cy + dy, 2 * w + 1, color)
 
 
-def wrap(text, width=14, rows=3):
-    """Lines of at most width chars, broken after '-' or ' ' where possible."""
+def stroke(points, r, color):
+    """Thick polyline with round caps: discs stamped along each segment."""
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for i in range(steps + 1):
+            disc(x0 + (x1 - x0) * i // steps, y0 + (y1 - y0) * i // steps, r, color)
+
+
+def chord(y, height):
+    """Width of a text row from y to y+height that stays inside the progress ring."""
+    dy = max(abs(y - 120), abs(y + height - 120))
+    return 2 * int(math.sqrt(max(0, TEXT_RADIUS * TEXT_RADIUS - dy * dy)))
+
+
+def wrap(font, text, widths):
+    """Lines broken after '-', ' ', '/', ':' or '.', line i at most widths[i] px; what does not fit is dropped."""
     words, word = [], ''
     for ch in text:
         word += ch
-        if ch in '- ':
+        if ch in '- /:.':
             words.append(word)
             word = ''
     words.append(word)
-    lines = []
+    lines = ['']
     for word in words:
-        if lines and len(lines[-1]) + len(word) <= width:
+        if not lines[-1] or display.write_width(font, lines[-1] + word) <= widths[len(lines) - 1]:
             lines[-1] += word
+        elif len(lines) < len(widths):
+            lines.append(word)
         else:
-            lines += [word[i:i + width] for i in range(0, len(word), width)]
-    return [line.strip() for line in lines][:rows]
+            break
+    for i, line in enumerate(lines):
+        while display.write_width(font, line) > widths[i]:
+            line = line[:-1]
+        lines[i] = line.strip()
+    return [line for line in lines if line]
+
+
+def centered(font, text, y, fg, bg):
+    display.write(font, text, 120 - display.write_width(font, text) // 2, y, fg, bg)
+
+
+def ring(pos, total, c):
+    """Material circular progress indicator along the edge: how far the carousel is."""
+    lit = len(RING) * pos // total
+    for i, (x, y) in enumerate(RING):
+        display.fill_rect(x - 2, y - 2, 5, 5, c['accent'] if i < lit else c['tonal'])
+
+
+def icon(ok, cy, c):
+    disc(120, cy, 20, c['accent'])
+    if ok:
+        stroke([(110, cy), (117, cy + 7), (131, cy - 8)], 2, c['bg'])
+    else:
+        display.fill_rect(118, cy - 12, 5, 15, c['bg'])
+        disc(120, cy + 9, 3, c['bg'])
+
+
+def chip(text, y, c):
+    """Material assist chip: pill in the tonal color with the object kind."""
+    h = body_font.HEIGHT + 6
+    w = display.write_width(body_font, text) + 24
+    r = h // 2
+    display.fill_rect(120 - w // 2 + r, y, w - 2 * r, h, c['tonal'])
+    disc(120 - w // 2 + r, y + r, r, c['tonal'])
+    disc(120 + w // 2 - r, y + r, r, c['tonal'])
+    centered(body_font, text, y + 3, c['on'], c['tonal'])
 
 
 def slide(item, pos, total):
-    kind, name, ready, ok = item
-    bg, fg = (GREEN, BLACK) if ok else (RED, WHITE)
-    lines = [kind, ''] + wrap(name) + [''] + wrap(ready, rows=2) + ['%d/%d' % (pos, total)]
-    show([(text, fg) for text in lines], bg)
+    """One carousel card: status icon, kind chip, name, and on red the error, centered on the round screen."""
+    kind, name, error, ok = item
+    c = OK if ok else ERROR
+    title_h, body_h = title_font.HEIGHT, body_font.HEIGHT
+    head = 40 + 8 + body_h + 6 + 8
+    names = wrap(title_font, name, [200, 200])
+    errors = [] if ok else wrap(body_font, error, [200, 190, 170])
+    top = 120 - (head + title_h * len(names) + (4 + body_h * len(errors) if errors else 0)) // 2
+    name_y = top + head
+    names = wrap(title_font, name, [chord(name_y + title_h * i, title_h) for i in range(2)])
+    error_y = name_y + title_h * len(names) + 4
+    if errors:
+        errors = wrap(body_font, error, [chord(error_y + body_h * i, body_h) for i in range(3)])
+
+    display.fill(c['bg'])
+    ring(pos, total, c)
+    icon(ok, top + 20, c)
+    chip(kind, top + 48, c)
+    for i, line in enumerate(names):
+        centered(title_font, line, name_y + title_h * i, c['on'], c['bg'])
+    for i, line in enumerate(errors):
+        centered(body_font, line, error_y + body_h * i, c['on'], c['bg'])
+
+
+def message(title, text):
+    display.fill(NEUTRAL['bg'])
+    ring(1, 1, NEUTRAL)
+    centered(title_font, title, 120 - title_font.HEIGHT, NEUTRAL['on'], NEUTRAL['bg'])
+    centered(body_font, text, 124, NEUTRAL['accent'], NEUTRAL['bg'])
 
 
 def connect_wifi(env):
@@ -78,35 +161,24 @@ def connect_wifi(env):
 
 
 def refresh(env):
-    """Carousel items, failures first."""
     if not connect_wifi(env):
-        return [('WIFI', env['ssid'], 'ERROR', False)]
-    if time.localtime()[0] < 2025:
-        try:
-            ntptime.settime()  # TLS rejects the API certificate while the clock still says 2000
-        except Exception as e:
-            print('NTP error:', e)
-    gc.collect()  # frees the previous refresh's TLS context before a new one is made
-    code = http_status(env['gateway'])
-    items = [('GATEWAY', 'home-gateway', str(code or 'no answer'), 0 < code < 500)]
-    items += cluster_items(env['api'], env['token'], env['ca'])
-    return sorted(items, key=lambda item: item[3])
+        return [('WiFi', env['ssid'], 'Not connected', False)]
+    return fetch(env['status'])
 
 
 def main():
     try:
         with open('env.json') as f:
             env = json.load(f)
-        for key in REQUIRED:
+        for key in ('ssid', 'status'):
             if not env[key]:
-                raise ValueError(key + ' empty')
-        env['ca'] = binascii.a2b_base64(env['ca'])
+                raise ValueError(key + ' is empty')
     except (OSError, ValueError, KeyError, TypeError) as e:
         print('env.json error:', e)
-        show([('ENV.JSON', WHITE), ('ERROR', WHITE)] + [(t, WHITE) for t in wrap(str(e))], RED)
+        slide(('Config', 'env.json', str(e), False), 1, 1)
         return
 
-    show([('WIFI...', WHITE)])
+    message('Homelab', 'Connecting...')
     items, fetched = [], None
     while True:
         if fetched is None or time.time() - fetched >= REFRESH_S:
