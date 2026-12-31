@@ -3,37 +3,30 @@ import time
 import network
 import ntptime
 
-from modules.config import loadEnvVariablesForWifi
-from modules.displayFuncs import displayScroll
+WIFI_TIMEOUT_S = 15
 
 
-def connectToWifi(oled):
-    wifiConfig = loadEnvVariablesForWifi()
-    if wifiConfig is None:
-        print("Could not load wifi configuration.")
-        return False
-    ssid = wifiConfig['ssid']
-    password = wifiConfig['password']
+def connectToWifi(oled, config):
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
-
     print("Connecting to wifi")
-    wlan.connect(ssid, password)
-    timeout = 15
-    while timeout > 0:
-        if wlan.status() == 3:
-            print("Connected with WiFi. IP: ", wlan.ifconfig()[0])
+    wlan.connect(config['ssid'], config['password'])
+    for left in range(WIFI_TIMEOUT_S, 0, -1):
+        if wlan.isconnected():
+            print("Connected with WiFi. IP:", wlan.ifconfig()[0])
             return True
-        timeout -= 1
-        displayScroll(oled=oled, lines=["Connecting to wifi...", f"Timeout will be in {timeout} seconds"], aht=None, delay=0.001)
+        oled.fill(0)
+        oled.text("WiFi...", 0, 0)
+        oled.text(f"Timeout in {left}s", 0, 12)
+        oled.show()
         time.sleep(1)
-    print("Could not connect with WiFI")
+    print("Could not connect with WiFi")
     return False
+
 
 def syncTime():
     try:
-        print("Synchronizing time with NTP...")
         ntptime.settime()
-        print(f"Synchronized time: {time.localtime()}")
+        print("Synchronized time:", time.localtime())
     except Exception as e:
         print("Error during synchronizing time:", e)

@@ -1,8 +1,7 @@
+import json
 import socket
 
-import ujson
-
-from modules.config import getISO8601Time, loadEnvVariablesForSender
+from modules.config import getISO8601Time, loadConfig
 
 TIMEOUT_S = 10
 DEFAULT_PORT = 4222
@@ -12,9 +11,9 @@ INBOX = '_INBOX_oled_with_temp.ack'
 
 def publish(payload, config):
     host, _, port = config['natsHost'].partition(':')
-    body = ujson.dumps(payload).encode()
+    body = json.dumps(payload).encode()
     headers = ('NATS/1.0\r\nAuthorization: Bearer %s\r\n\r\n' % config['sourceToken']).encode()
-    login = ujson.dumps({'verbose': False, 'pedantic': False, 'headers': True, 'lang': 'micropython', 'version': '1',
+    login = json.dumps({'verbose': False, 'pedantic': False, 'headers': True, 'lang': 'micropython', 'version': '1',
                          'name': config['deviceId'], 'user': config['natsUser'], 'pass': config['natsPassword']})
     s = socket.socket()
     try:
@@ -48,18 +47,20 @@ def readAck(s):
         if line.startswith(('MSG', 'HMSG')):
             if line.startswith('HMSG'):
                 raise OSError('queue has no stream for ' + SUBJECT)
-            ack = ujson.loads(readLine(s))
+            ack = json.loads(readLine(s))
             if 'error' in ack:
                 raise OSError(ack['error'])
             return ack['seq']
 
 
 def sendStats(aht):
-    config = loadEnvVariablesForSender()
+    config = loadConfig()
     if config is None:
         return
     try:
-        print("Queued as", publish(getPayload(aht, config['deviceId']), config))
+        payload = getPayload(aht, config['deviceId'])
+        print(payload)
+        print("Queued as", publish(payload, config))
     except Exception as e:
         print("Not queued:", e)
 
