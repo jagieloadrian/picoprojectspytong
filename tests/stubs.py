@@ -30,6 +30,9 @@ class WLAN:
     def connect(self, *args, **kwargs):
         WLAN.calls.append((args, kwargs))
 
+    def disconnect(self):
+        pass
+
     def isconnected(self):
         return WLAN.connected
 

@@ -29,6 +29,24 @@ def should_connect_when_config_has_bssid_or_not():
         assert stubs.WLAN.calls == [(('net', 'pw'), expected)]
 
 
+def should_keep_crowded_people_when_everyone_moves():
+    game = Epidemic()
+    game.cells = {(x, y): [0, None, 0] for x in range(12) for y in range(12)}
+    game.moveAgent = lambda x, y, t: (x // 4, y // 4)
+    game.moveAgents()
+    assert len(game.cells) == 144
+
+
+def should_reconnect_only_when_wifi_is_lost():
+    config = {'ssid': 'net', 'password': 'pw'}
+    for connected, attempts in ((True, 0), (False, 1)):
+        stubs.WLAN.connected = connected
+        stubs.WLAN.calls.clear()
+        wifi.reconnectIfLost(config)
+        assert len(stubs.WLAN.calls) == attempts
+    stubs.WLAN.connected = True
+
+
 def should_start_portal_when_config_is_missing():
     started = []
     wifi.loadConfig = lambda: None
@@ -106,6 +124,7 @@ def should_keep_everyone_and_restore_state():
     game = Epidemic()
     game.restartGame(True)
     people = len(game.cells)
+    assert people == game.populationSize
     for _ in range(15):
         game.evolve()
         assert len(game.cells) == people

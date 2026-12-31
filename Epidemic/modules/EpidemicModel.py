@@ -57,10 +57,8 @@ class Epidemic:
                     target = (x + dx, y + dy)
                     if target not in moved:
                         break
-                else:
-                    target = (x, y)
-                    if moved[target][0] == HumanStates.D:
-                        continue
+                while target in moved:
+                    target = (target[0] + 1, target[1])
             moved[target] = cell
         self.cells = moved
 
@@ -135,6 +133,8 @@ class Epidemic:
         self.cells = {}
         for i in range(self.populationSize):
             pos = (randint(-offset, offset), randint(-offset, offset))
+            while pos in self.cells:
+                pos = (randint(-offset, offset), randint(-offset, offset))
             t = randint(0,2)
             if i < seed:
                 self.cells[pos] = [HumanStates.I, randint(self.infectionMin, self.infectionMax), t]
@@ -223,6 +223,7 @@ class Epidemic:
                 self.cells = {}
                 for x, y, s, ttl, t in data["cells"]:
                     self.cells[(x, y)] = [s, ttl, t]
+                self.populationSize = len(self.cells)
 
                 self.updateStats()
 

@@ -7,9 +7,9 @@ from modules.config import loadConfig
 from modules.devicetype import LED_PIN
 from modules.sender import sendPayload
 from modules.server import runServer
-from modules.wifi import connectWifi, syncTime
+from modules.wifi import connectWifi, keepConnected, syncTime
 
-SAVE_EVERY_GENERATIONS = 2
+SAVE_EVERY_GENERATIONS = 50
 
 
 async def runGame(game, config, led):
@@ -37,7 +37,8 @@ async def run():
     game = Epidemic()
     game.loadState()
     await asyncio.gather(runServer(game, config['deviceId']),
-                         runGame(game, config, Pin(LED_PIN, Pin.OUT)))
+                         runGame(game, config, Pin(LED_PIN, Pin.OUT)),
+                         keepConnected(config))
 
 
 def main():
