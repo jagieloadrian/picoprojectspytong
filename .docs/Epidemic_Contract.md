@@ -7,8 +7,9 @@ Starting with between 100-300 people and 10-30 % of infected people.
 
 ## How it will work?
 
-Microcontroller will send data every 30-60 second to the path `/v1/api/stats/epidemic`
-with data which server could work.
+Microcontroller sends every generation to `POST /api/v2/ingest/epidemic` of statistics-service with
+`Authorization: Bearer <source token>`. `env.json` holds the address in `hostServer`
+(`http://statistics.home.arpa`) and the token in `sourceToken`; never commit the filled file.
 
 Example body:
 ```json

@@ -34,10 +34,9 @@ async def toggleLed():
     onboard_led.off()
 
 async def sendStats(gameInstance, configSender):
-    url = configSender['hostServer']
     deviceIdName = configSender['deviceId']
     payload = gameInstance.getPostPayload(deviceId=deviceIdName)
-    sendPayload(payload, url)
+    sendPayload(payload, configSender, 'epidemic')
 
 
 if connectWifi(device):

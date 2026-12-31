@@ -11,7 +11,8 @@ def loadEnvVariablesForSender():
         with open('env.json', 'r') as f:
             config = json.load(f)
             return {'hostServer': config['hostServer'],
-                    'deviceId': config['deviceId']}
+                    'deviceId': config['deviceId'],
+                    'sourceToken': config['sourceToken']}
     except Exception as e:
         print("Error during read env.json:", e)
         return None
