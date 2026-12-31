@@ -1,6 +1,3 @@
-
-
-
 class ISSState:
     def __init__(self):
         self.current_lat = 0.0

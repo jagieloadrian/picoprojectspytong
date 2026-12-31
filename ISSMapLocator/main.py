@@ -1,32 +1,27 @@
 import time
 
+import modules.vga2_16x16 as font
+from images.earthfull import getBitmap
 from modules.ISSState import ISSState
-from modules.drawObjects import draw_map_viewport, drawTexts, lon_to_map_x, draw_iss, update_track, draw_track, \
-    generateShadeLUT
+from modules.drawObjects import draw_map_viewport, drawTexts, lon_to_map_x, draw_iss, update_track, draw_track
 from modules.issPositionService import get_iss_position, maybe_fetch_iss, interpolate_position
 from modules.screenConfig import getScreenConfig, SCREEN_W
 from modules.st7789py import RED
-from modules.wifi import connect_wifi, syncTime
-from images.earthfull import getBitmap
-import modules.vga2_16x16 as font
+from modules.wifi import connect_wifi
+
+FRAME_MS = 40
 
 
-#
-# ========== MAIN ==========
 def main():
-    generateShadeLUT()
     connected = connect_wifi()
-    syncTime()
     screen = getScreenConfig()
     track = []
-    earthMap = getBitmap()
+    earth_map = getBitmap()
     state = ISSState()
     lat, lon = get_iss_position()
     if lat is not None:
-        state.current_lat = lat
-        state.current_lon = lon
-        state.target_lat = lat
-        state.target_lon = lon
+        state.current_lat = state.target_lat = lat
+        state.current_lon = state.target_lon = lon
         state.last_api_time = time.time()
 
     while True:
@@ -34,23 +29,21 @@ def main():
         maybe_fetch_iss(state)
         interpolate_position(state)
 
-        map_x = lon_to_map_x(state.current_lon)
-        scroll = int(map_x - SCREEN_W // 2)
-
-        draw_map_viewport(screen, earthMap, scroll)
+        scroll = lon_to_map_x(state.current_lon) - SCREEN_W // 2
+        draw_map_viewport(screen, earth_map, scroll)
         drawTexts(screen, state.current_lat, state.current_lon)
         draw_iss(state.current_lat, state.current_lon, screen, scroll)
 
-        update_track(state.current_lon, state.current_lat, track)
+        update_track(state.current_lat, state.current_lon, track)
         draw_track(track, scroll, screen)
 
-        elapsed = time.ticks_diff(time.ticks_ms(), frame_start)
-
         if not connected:
-          screen.text(font=font, text="NOT CONNECTED", x0=10, y0=280, color=RED)
+            screen.text(font=font, text="NOT CONNECTED", x0=10, y0=280, color=RED)
 
-        if elapsed < 40:
-            time.sleep_ms(40 - elapsed)
+        elapsed = time.ticks_diff(time.ticks_ms(), frame_start)
+        if elapsed < FRAME_MS:
+            time.sleep_ms(FRAME_MS - elapsed)
+
 
 if __name__ == "__main__":
     main()
