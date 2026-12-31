@@ -2,14 +2,14 @@ import images.death_star as issBitmap
 import images.earthfull as earth
 import modules.vga2_16x16 as font
 from modules.screenConfig import SCREEN_W, SCREEN_H
-from modules.st7789py import RED, WHITE
+from modules.st7789py import WHITE
 
-TRACK_LENGTH = 240
+TRACK_LENGTH = 1000
 
 framebuffer = bytearray(SCREEN_W * SCREEN_H * 2)
 
 
-def draw_map_viewport(screen, earth_map, scroll):
+def draw_map_viewport(screen, earth_map, scroll, track):
     source = memoryview(earth_map)
     row_bytes = SCREEN_W * 2
     start = scroll % earth.WIDTH
@@ -22,16 +22,19 @@ def draw_map_viewport(screen, earth_map, scroll):
         framebuffer[dst:dst + before_wrap] = source[src:src + before_wrap]
         framebuffer[dst + before_wrap:dst + row_bytes] = source[map_row:map_row + row_bytes - before_wrap]
 
+    for map_x, map_y in track:
+        x = (map_x - scroll) % earth.WIDTH
+        if x < SCREEN_W and map_y < SCREEN_H:
+            index = (map_y * SCREEN_W + x) * 2
+            framebuffer[index] = 0xF8
+            framebuffer[index + 1] = 0
+
     screen.blit_buffer(framebuffer, 0, 0, SCREEN_W, SCREEN_H)
 
 
-def to_screen(lat, lon, scroll):
-    return (lon_to_map_x(lon) - scroll) % earth.WIDTH, lat_to_map_y(lat)
-
-
 def draw_iss(lat, lon, screen, scroll):
-    x, y = to_screen(lat, lon, scroll)
-    if x < SCREEN_W and 0 <= y < SCREEN_H:
+    x, y = (lon_to_map_x(lon) - scroll) % earth.WIDTH, lat_to_map_y(lat)
+    if x < SCREEN_W and y < SCREEN_H:
         screen.bitmap(issBitmap, x - issBitmap.WIDTH // 2, y - issBitmap.HEIGHT // 2)
 
 
@@ -42,16 +45,12 @@ def drawTexts(screen, lat, lon):
 
 
 def update_track(lat, lon, track):
-    track.append((lat, lon))
+    point = (lon_to_map_x(lon), lat_to_map_y(lat))
+    if track and track[-1] == point:
+        return
+    track.append(point)
     if len(track) > TRACK_LENGTH:
         track.pop(0)
-
-
-def draw_track(track, scroll, screen):
-    for lat, lon in track:
-        x, y = to_screen(lat, lon, scroll)
-        if x < SCREEN_W and 0 <= y < SCREEN_H:
-            screen.pixel(x, y, RED)
 
 
 def lon_to_map_x(lon):

@@ -26,6 +26,8 @@ def maybe_fetch_iss(state):
     if lat is not None:
         state.target_lat = lat
         state.target_lon = lon
+        if not state.located:
+            state.current_lat, state.current_lon, state.located = lat, lon, True
     state.last_api_time = time.time()
 
 

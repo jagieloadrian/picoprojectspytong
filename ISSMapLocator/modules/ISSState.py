@@ -1,5 +1,6 @@
 class ISSState:
     def __init__(self):
+        self.located = False
         self.current_lat = 0.0
         self.current_lon = 0.0
         self.target_lat = 0.0
