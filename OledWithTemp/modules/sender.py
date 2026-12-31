@@ -5,43 +5,66 @@ import ujson
 from modules.config import getISO8601Time, loadEnvVariablesForSender
 
 TIMEOUT_S = 10
-MAX_ANSWER = 1024
+DEFAULT_PORT = 4222
+SUBJECT = 'stats.ingest.oled-with-temp'
+INBOX = '_INBOX_oled_with_temp.ack'
 
 
-def sendPayload(payload, config, source):
-    host, _, port = config['hostServer'].split('://')[-1].rstrip('/').partition(':')
+def publish(payload, config):
+    host, _, port = config['natsHost'].partition(':')
     body = ujson.dumps(payload).encode()
-    head = ('POST /api/v2/ingest/%s HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer %s\r\n'
-            'Content-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n'
-            % (source, host, config['sourceToken'], len(body)))
-    s = None
+    headers = ('NATS/1.0\r\nAuthorization: Bearer %s\r\n\r\n' % config['sourceToken']).encode()
+    login = ujson.dumps({'verbose': False, 'pedantic': False, 'headers': True, 'lang': 'micropython', 'version': '1',
+                         'name': config['deviceId'], 'user': config['natsUser'], 'pass': config['natsPassword']})
+    s = socket.socket()
     try:
-        address = socket.getaddrinfo(host, int(port or 80))[0][-1]
-        s = socket.socket()
         s.settimeout(TIMEOUT_S)
-        s.connect(address)
-        s.sendall(head.encode() + body)
-        answer = b''
-        while len(answer) < MAX_ANSWER:
-            part = s.recv(256)
-            if not part:
-                break
-            answer += part
-        head, _, text = answer.decode().partition('\r\n\r\n')
-        print(head.split('\r\n')[0], text)
-    except Exception as e:
-        print(f"Fetched exception: {e}")
+        s.connect(socket.getaddrinfo(host, int(port or DEFAULT_PORT))[0][-1])
+        readLine(s)
+        s.sendall(('CONNECT %s\r\nSUB %s 1\r\nHPUB %s %s %d %d\r\n' % (
+            login, INBOX, SUBJECT, INBOX, len(headers), len(headers) + len(body))).encode() + headers + body + b'\r\n')
+        return readAck(s)
     finally:
-        if s:
-            s.close()
+        s.close()
+
+
+def readLine(s):
+    line = b''
+    while not line.endswith(b'\r\n'):
+        part = s.recv(1)
+        if not part:
+            raise OSError('queue closed the connection')
+        line += part
+    return line.decode().strip()
+
+
+def readAck(s):
+    while True:
+        line = readLine(s)
+        if line.startswith('-ERR'):
+            raise OSError(line)
+        if line == 'PING':
+            s.sendall(b'PONG\r\n')
+        if line.startswith(('MSG', 'HMSG')):
+            if line.startswith('HMSG'):
+                raise OSError('queue has no stream for ' + SUBJECT)
+            ack = ujson.loads(readLine(s))
+            if 'error' in ack:
+                raise OSError(ack['error'])
+            return ack['seq']
 
 
 def sendStats(aht):
     config = loadEnvVariablesForSender()
-    sendPayload(getPayload(aht, config['deviceId']), config, 'temperature')
+    if config is None:
+        return
+    try:
+        print("Queued as", publish(getPayload(aht, config['deviceId']), config))
+    except Exception as e:
+        print("Not queued:", e)
 
 
-def getPayload(aht,deviceId):
+def getPayload(aht, deviceId):
     return {
         "timestamp": getISO8601Time(),
         "temperature": round(aht.temperature, 2),

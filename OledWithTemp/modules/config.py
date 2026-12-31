@@ -10,7 +10,9 @@ def loadEnvVariablesForSender():
             return None
         with open('env.json', 'r') as f:
             config = json.load(f)
-            return {'hostServer': config['hostServer'],
+            return {'natsHost': config['natsHost'],
+                    'natsUser': config['natsUser'],
+                    'natsPassword': config['natsPassword'],
                     'deviceId': config['deviceId'],
                     'sourceToken': config['sourceToken']}
     except Exception as e:

@@ -1,5 +1,13 @@
 # PROJECT-STATUS
 
+## OledWithTemp (Pico 2 W + AHT10 + SSD1306)
+- Done (2026-12-31): readings go to the homelab queue (NATS JetStream, subject `stats.ingest.oled-with-temp`) instead of
+  HTTP. The device waits for the ack of the stream, so "Queued as N" means stored. Statistics can be down meanwhile.
+- Checked: `modules/sender.py` under MicroPython 1.30 (unix port) against NATS with the homelab configuration and a local
+  statistics-service; wrong password, foreign subject and wrong source token are refused. Not checked on the hardware.
+- Next: fill `env.json` (never commit the filled one), flash, look for "Queued as" on the serial console.
+- `natsHost` is any node of the cluster. If the Pi is on WiFi only and the device gets ETIMEDOUT, use the address of wyse.
+
 ## LedRoundScreen128-7Pin (ESP32-C3 + GC9A01 1.28" round, 2 MB flash)
 - Done (2026-12-06): Material 3 style status carousel. One card per app/object: tonal container
   (green OK / red error), status icon, kind chip, name (Roboto 20 Medium), error text on red
