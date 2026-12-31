@@ -1,5 +1,10 @@
 # PROJECT-STATUS
 
+## Repository
+- Done (2026-12-31): feature-2, feature-3 and feature-4 squash-merged into `main`; WiFi credentials removed from the
+  history of all branches (`git filter-repo --replace-text`), so every commit id since "Feature 1" changed.
+- Next: treat the old WiFi password as leaked and change it (public repo, `refs/pull/*` on GitHub keep old commits).
+
 ## OledWithTemp (Pico 2 W + AHT10 + SSD1306)
 - Done (2026-12-31): readings go to the homelab queue (NATS JetStream, subject `stats.ingest.oled-with-temp`) instead of
   HTTP. The device waits for the ack of the stream, so "Queued as N" means stored. Statistics can be down meanwhile.
