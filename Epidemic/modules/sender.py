@@ -1,6 +1,5 @@
+import json
 import socket
-
-import ujson
 
 TIMEOUT_S = 10
 MAX_ANSWER = 1024
@@ -8,7 +7,7 @@ MAX_ANSWER = 1024
 
 def sendPayload(payload, config, source):
     host, _, port = config['hostServer'].split('://')[-1].rstrip('/').partition(':')
-    body = ujson.dumps(payload).encode()
+    body = json.dumps(payload).encode()
     head = ('POST /api/v2/ingest/%s HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer %s\r\n'
             'Content-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n'
             % (source, host, config['sourceToken'], len(body)))

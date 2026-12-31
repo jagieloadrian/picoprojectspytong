@@ -1,21 +1,23 @@
+import json
 import os
-import time
+from random import randint, random, uniform
 
-import ujson as json
-from urandom import randint, random, uniform
 from modules.HumanStates import HumanStates, HumanType
 from modules.config import getISO8601Time
+
+NEIGHBORS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
+FALLBACK_MOVES = ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
+STATE_NAMES = ("susceptible", "exposed", "infected", "recovered", "dead")
 
 
 class Epidemic:
     def __init__(self):
-        self.cells = {} # (x,y) -> [state, ttl, type]
+        self.cells = {}
         self.populationSize = 150
 
         self.generation = 0
         self.runCount = 1
 
-        # -- infection --
         self.baseInfectionProb = 0.6
         self.infectionProb = self.baseInfectionProb
         self.incubationMin = 2
@@ -23,7 +25,6 @@ class Epidemic:
         self.infectionMin = 3
         self.infectionMax = 6
 
-        # --- lockdown ---
         self.lockdownActive = False
         self.lockdownThreshold = 25.0
         self.lockdownMultiplier = 0.4
@@ -33,120 +34,9 @@ class Epidemic:
 
         self.stats = {}
 
-    # ------------------------------------------------------
-    # python
     def evolve(self):
-        neighbors = [(-1,-1),(-1,0),(-1,1),
-                     (0,-1),        (0,1),
-                     (1,-1),(1,0),(1,1)]
-
-        infectedNeighbors = {}
-        newExposed = set()
-        updated = {}
-
-        # --- preserve dead positions so they cannot be overwritten ---
-        dead_positions = {pos for pos, (state, _, _) in self.cells.items() if state == HumanStates.D}
-
-        # --- move ---
-        movedCells = {}
-        # first reserve dead cells (immutable)
-        for pos in dead_positions:
-            movedCells[pos] = self.cells[pos]
-
-        for (x, y), cell in self.cells.items():
-            state, ttl, t = cell
-
-            # already reserved dead
-            if state == HumanStates.D:
-                continue
-
-            nx, ny = self.moveAgent(x, y, t)
-            target = (nx, ny)
-
-            # never place into a reserved dead position or already occupied moved cell
-            if target in movedCells or target in dead_positions:
-                # try to keep agent in original cell if free and not dead
-                if (x, y) not in movedCells and (x, y) not in dead_positions:
-                    movedCells[(x, y)] = cell
-                else:
-                    # find a nearby free & non-dead cell
-                    placed = False
-                    for dx, dy in [(0,0),(1,0),(-1,0),(0,1),(0,-1),(1,1),(1,-1),(-1,1),(-1,-1)]:
-                        pos = (x + dx, y + dy)
-                        if pos not in movedCells and pos not in dead_positions:
-                            movedCells[pos] = cell
-                            placed = True
-                            break
-                    if not placed:
-                        # last resort: keep at original if it's not a dead position (avoid overwriting dead)
-                        if (x, y) not in dead_positions:
-                            movedCells[(x, y)] = cell
-                        # otherwise skip placing to avoid overwriting a dead cell
-            else:
-                movedCells[target] = cell
-
-        self.cells = movedCells
-
-        #  count infected neighbors
-        for (x, y), (state, ttl, t) in self.cells.items():
-            if state == HumanStates.I:
-                for dx, dy in neighbors:
-                    pos = (x+dx, y+dy)
-                    if pos in self.cells:
-                        infectedNeighbors[pos] = infectedNeighbors.get(pos, 0) + 1
-
-        # --- new infections (S -> E) ---
-        for pos, count in infectedNeighbors.items():
-            # skip dead positions
-            if pos in dead_positions:
-                continue
-            state, ttl, t = self.cells[pos]
-            if state == HumanStates.S:
-                mul = HumanType.TYPE_PROFILE[t]["infectMul"]
-                prob = 1 - (1 - self.infectionProb * mul) ** count
-                if random() < prob:
-                    newExposed.add(pos)
-
-        # --- state evolution ---
-        # start by preserving dead cells in updated
-        for pos in dead_positions:
-            # keep original type for dead cells
-            s, ttl, t = self.cells[pos]
-            updated[pos] = [HumanStates.D, None, t]
-
-        for pos, (state, ttl, t) in self.cells.items():
-            # already preserved dead
-            if pos in dead_positions:
-                continue
-
-            if state == HumanStates.E:  # incubation
-                if ttl <= 1:
-                    updated[pos] = [HumanStates.I, randint(self.infectionMin, self.infectionMax), t]
-                else:
-                    updated[pos] = [HumanStates.E, ttl-1, t]
-
-            elif state == HumanStates.I:
-                if random() < HumanType.TYPE_PROFILE[t]["mortality"]:
-                    # newly dead — allowed
-                    updated[pos] = [HumanStates.D, None, t]
-                    # ensure newly dead position is reserved for this tick (avoid future overwrites within same evolve)
-                    dead_positions.add(pos)
-                elif ttl <= 1:
-                    updated[pos] = [HumanStates.R, None, t]
-                else:
-                    updated[pos] = [HumanStates.I, ttl-1, t]  # illness
-
-            else:
-                updated[pos] = [state, ttl, t]
-
-        #  add new exposed (skip dead positions and never overwrite dead)
-        for pos in newExposed:
-            if pos in dead_positions:
-                continue
-            t = self.cells[pos][2]
-            updated[pos] = [HumanStates.E, randint(self.incubationMin, self.incubationMax), t]
-
-        self.cells = updated
+        self.moveAgents()
+        self.cells = self.nextStates(self.findNewExposed())
         self.generation += 1
 
         self.updateStats()
@@ -156,6 +46,64 @@ class Epidemic:
             print("Epidemic ended – restarting…")
             self.restartGame()
 
+    def moveAgents(self):
+        moved = {pos: cell for pos, cell in self.cells.items() if cell[0] == HumanStates.D}
+        for (x, y), cell in self.cells.items():
+            if cell[0] == HumanStates.D:
+                continue
+            target = self.moveAgent(x, y, cell[2])
+            if target in moved:
+                for dx, dy in FALLBACK_MOVES:
+                    target = (x + dx, y + dy)
+                    if target not in moved:
+                        break
+                else:
+                    target = (x, y)
+                    if moved[target][0] == HumanStates.D:
+                        continue
+            moved[target] = cell
+        self.cells = moved
+
+    def findNewExposed(self):
+        infectedNeighbors = {}
+        for (x, y), cell in self.cells.items():
+            if cell[0] == HumanStates.I:
+                for dx, dy in NEIGHBORS:
+                    pos = (x + dx, y + dy)
+                    if pos in self.cells:
+                        infectedNeighbors[pos] = infectedNeighbors.get(pos, 0) + 1
+
+        exposed = set()
+        for pos, count in infectedNeighbors.items():
+            state, _, t = self.cells[pos]
+            if state == HumanStates.S:
+                infectMul = HumanType.TYPE_PROFILE[t]["infectMul"]
+                if random() < 1 - (1 - self.infectionProb * infectMul) ** count:
+                    exposed.add(pos)
+        return exposed
+
+    def nextStates(self, newExposed):
+        updated = {}
+        for pos, (state, ttl, t) in self.cells.items():
+            if state == HumanStates.E:
+                if ttl <= 1:
+                    updated[pos] = [HumanStates.I, randint(self.infectionMin, self.infectionMax), t]
+                else:
+                    updated[pos] = [HumanStates.E, ttl - 1, t]
+            elif state == HumanStates.I:
+                if random() < HumanType.TYPE_PROFILE[t]["mortality"]:
+                    updated[pos] = [HumanStates.D, None, t]
+                elif ttl <= 1:
+                    updated[pos] = [HumanStates.R, None, t]
+                else:
+                    updated[pos] = [HumanStates.I, ttl - 1, t]
+            else:
+                updated[pos] = [state, ttl, t]
+
+        for pos in newExposed:
+            updated[pos] = [HumanStates.E, randint(self.incubationMin, self.incubationMax), self.cells[pos][2]]
+        return updated
+
     def moveAgent(self, x, y, t):
         mobility = HumanType.TYPE_PROFILE[t]["mobility"] * self.mobilityMultiplier
         if random() > mobility:
@@ -163,33 +111,20 @@ class Epidemic:
         return x + randint(-1, 1), y + randint(-1, 1)
 
     def handleLockdown(self):
-        """Lockdown logic - separately"""
         infectedPct = round(self.stats['infected']/self.populationSize * 100,2)
 
         if not self.lockdownActive and infectedPct >= self.lockdownThreshold:
             self.lockdownActive = True
-            old = self.infectionProb
             self.infectionProb = self.baseInfectionProb * self.lockdownMultiplier
             self.mobilityMultiplier = 0.3
             print("🔒 LOCKDOWN ON")
-            print("DEBUG: lockdown enabled -> baseInfectionProb=", self.baseInfectionProb,
-                  "lockdownMultiplier=", self.lockdownMultiplier,
-                  "old infectionProb=", old, "new infectionProb=", self.infectionProb)
 
         elif self.lockdownActive and infectedPct < self.lockdownThreshold * 0.5:
                 self.lockdownActive = False
-                old = self.infectionProb
                 self.infectionProb = self.baseInfectionProb
                 self.mobilityMultiplier = 1.0
                 print("🔓 LOCKDOWN OFF")
-                print("DEBUG: lockdown disabled -> restored infectionProb from", old,
-                      "to", self.infectionProb)
 
-    # ------------------------------------------------------
-    def getRandomInfectionTTL(self):
-        return randint(2, 5)
-
-    # ------------------------------------------------------
     def restartGame(self, isFirst=False):
         self.populationSize = randint(100, 300)
         seed = max(1, int(self.populationSize * uniform(0.2, 0.5)))
@@ -216,58 +151,25 @@ class Epidemic:
         self.updateStats()
         self.handleLockdown()
 
-        print("DEBUG: restart -> baseInfectionProb=", self.baseInfectionProb,
-              "infectionProb=", self.infectionProb)
-
         print(f"--- NEW EPIDEMIC #{self.runCount} ---")
         print(f"Population = {self.populationSize} | infected = {seed}")
         print(f"Infection probability = {round(self.infectionProb * 100, 2)}%")
         print("-----------------------------------")
 
-    # ------------------------------------------------------
     def updateStats(self):
-        for v in self.cells.values():
-            if len(v) != 3:
-                print("BAD CELL:", v)
-        s=e=i=r=d=0
-        byType = {
-            HumanType.CHILD: {"dead":0, "infected": 0, "recovered":0, "exposed":0, "susceptible":0},
-            HumanType.ADULT: {"dead":0, "infected": 0, "recovered":0, "exposed":0, "susceptible":0},
-            HumanType.SENIOR:{"dead":0, "infected": 0, "recovered":0, "exposed":0, "susceptible":0}
-        }
+        byType = {t: {name: 0 for name in STATE_NAMES} for t in HumanType.TYPE_PROFILE}
+        for state, _, t in self.cells.values():
+            byType[t][STATE_NAMES[state]] += 1
 
-        for state, ttl, t in self.cells.values():
-            if state == HumanStates.S:
-                s+=1
-                byType[t]["susceptible"] += 1
-            elif state == HumanStates.E:
-                e+=1
-                byType[t]["exposed"] += 1
-            elif state == HumanStates.I:
-                i+=1
-                byType[t]["infected"] += 1
-            elif state == HumanStates.R:
-                r+=1
-                byType[t]["recovered"] += 1
-            elif state == HumanStates.D:
-                d+=1
-                byType[t]["dead"] += 1
-
-        self.stats = {
-            "susceptible": s,
-            "exposed": e,
-            "infected": i,
-            "recovered": r,
-            "dead": d,
-
+        self.stats = {name: sum(counts[name] for counts in byType.values()) for name in STATE_NAMES}
+        self.stats.update({
             "lockdown": self.lockdownActive,
             "mobilityMul": self.mobilityMultiplier,
 
             "byType": byType,
             "population": self.populationSize,
-        }
+        })
 
-    # ------------------------------------------------------
     def getState(self):
         return {
             "version": 1,
@@ -289,11 +191,9 @@ class Epidemic:
             ]
         }
 
-    # ------------------------------------------------------
     def saveState(self):
         try:
-            t = time.localtime()
-            self.lastSaveTimestamp = "%04d-%02d-%02d %02d:%02d:%02d" % t[:6]
+            self.lastSaveTimestamp = getISO8601Time()
             with open("game_state.json", "w") as f:
                 json.dump(self.getState(), f)
             print("Saved.")
@@ -325,10 +225,6 @@ class Epidemic:
                     self.cells[(x, y)] = [s, ttl, t]
 
                 self.updateStats()
-
-                print("DEBUG: loaded baseInfectionProb=", self.baseInfectionProb,
-                      "infectionProb=", self.infectionProb,
-                      "lockdownMultiplier=", self.lockdownMultiplier)
 
                 print("✔ State restored")
                 print("Loaded.")

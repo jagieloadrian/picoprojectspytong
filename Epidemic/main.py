@@ -3,51 +3,48 @@ import asyncio
 from machine import Pin
 
 from modules.EpidemicModel import Epidemic
-from modules.config import loadEnvVariablesForSender
-from modules.devicetype import getLedPin, getDeviceTypeFromConfig
+from modules.config import loadConfig
+from modules.devicetype import LED_PIN
 from modules.sender import sendPayload
 from modules.server import runServer
 from modules.wifi import connectWifi, syncTime
 
-device = getDeviceTypeFromConfig()
-onboard_led = Pin(getLedPin(device), Pin.OUT)
+SAVE_EVERY_GENERATIONS = 2
 
-async def runGame(gameInstance, config):
-    saveInternal = 2
+
+async def runGame(game, config, led):
     while True:
-        if gameInstance.generation % saveInternal == 0:
-            gameInstance.saveState()
+        if game.generation % SAVE_EVERY_GENERATIONS == 0:
+            game.saveState()
 
-        print(f"Run #{gameInstance.runCount} | Gen {gameInstance.generation} | Population {gameInstance.populationSize} | "
-              f"Infected: {gameInstance.stats['infected']} | InfectedPct: {round(gameInstance.stats['infected']/gameInstance.populationSize * 100,2)}% | "
-              f"Susceptible: {gameInstance.stats['susceptible']} | Recovered: {gameInstance.stats['recovered']} | "
-              f"Dead: {gameInstance.stats['dead']} | Exposed: {gameInstance.stats['exposed']} | LockdownStatus: {gameInstance.stats['lockdown']}")
+        stats = game.stats
+        print(f"Run #{game.runCount} | Gen {game.generation} | Population {game.populationSize} | "
+              f"Infected: {stats['infected']} | InfectedPct: {round(stats['infected'] / game.populationSize * 100, 2)}% | "
+              f"Susceptible: {stats['susceptible']} | Recovered: {stats['recovered']} | "
+              f"Dead: {stats['dead']} | Exposed: {stats['exposed']} | LockdownStatus: {stats['lockdown']}")
 
-        gameInstance.evolve()
-        await sendStats(gameInstance, config)
+        game.evolve()
+        sendPayload(game.getPostPayload(config['deviceId']), config, 'epidemic')
 
-        await toggleLed()
+        led.on()
+        await asyncio.sleep(1)
+        led.off()
         await asyncio.sleep(2)
-async def toggleLed():
-    onboard_led.on()
-    await asyncio.sleep(1)
-    onboard_led.off()
-
-async def sendStats(gameInstance, configSender):
-    deviceIdName = configSender['deviceId']
-    payload = gameInstance.getPostPayload(deviceId=deviceIdName)
-    sendPayload(payload, configSender, 'epidemic')
 
 
-if connectWifi(device):
-    syncTime()
+async def run():
+    config = loadConfig()
     game = Epidemic()
     game.loadState()
-    config = loadEnvVariablesForSender()
-    loop = asyncio.get_event_loop()
-    deviceId = config['deviceId']
-    loop.create_task(runServer(game, deviceId))
-    loop.create_task(runGame(game, config))
-    loop.run_forever()
-else:
-    print("Not found Wifi - game isn't initialized")
+    await asyncio.gather(runServer(game, config['deviceId']),
+                         runGame(game, config, Pin(LED_PIN, Pin.OUT)))
+
+
+def main():
+    if connectWifi():
+        syncTime()
+        asyncio.run(run())
+
+
+if __name__ == "__main__":
+    main()

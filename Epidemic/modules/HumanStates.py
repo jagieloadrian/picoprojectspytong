@@ -1,9 +1,9 @@
 class HumanStates:
-    S = 0  # Susceptible
-    E = 1  # Exposed
-    I = 2  # Infected
-    R = 3  # Recovered
-    D = 4  # Dead
+    S = 0
+    E = 1
+    I = 2
+    R = 3
+    D = 4
 
 class HumanType:
     CHILD = 0
