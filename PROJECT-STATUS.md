@@ -3,6 +3,13 @@
 ## Repository
 - Done (2026-12-31): feature-2, feature-3 and feature-4 squash-merged into `main`; WiFi credentials removed from the
   history of all branches (`git filter-repo --replace-text`), so every commit id since "Feature 1" changed.
+- Done (2026-12-31): review and cleanup of all projects, `LedTest` and `LedNeoPixelTest` removed, README and
+  `tests/run.sh` (MicroPython in Docker) added. `env.json` is ignored by git, `env.example.json` is the template.
+- Decisions: Epidemic detects the board with `sys.platform` (no `deviceType`); the ISS day/night shading was removed,
+  because the next lines overwrote it and it never reached the screen.
+- Open: nothing of the cleanup was checked on hardware. No project except LedRoundScreen128-7Pin reconnects after WiFi
+  is lost. Epidemic reports `population` higher than the people on the grid (random start positions collide) and writes
+  its state to flash every 2 generations. The ISS track keeps 240 frames, only a few seconds of flight.
 - Next: treat the old WiFi password as leaked and change it (public repo, `refs/pull/*` on GitHub keep old commits).
 
 ## OledWithTemp (Pico 2 W + AHT10 + SSD1306)
