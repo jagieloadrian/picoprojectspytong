@@ -12,7 +12,7 @@ def bmp_to_rgb565_raw(input_file, output_file):
             for x in range(w):
                 r, g, b = img.getpixel((x, y))
                 rgb565 = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
-                f.write(struct.pack(">H", rgb565))  # big endian dla ST7789
+                f.write(struct.pack(">H", rgb565))
 
 def main():
     parser = argparse.ArgumentParser(

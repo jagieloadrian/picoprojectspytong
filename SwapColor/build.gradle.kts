@@ -15,7 +15,7 @@ dependencies {
 }
 
 application {
-    mainClass.set("org.anjo.MainKt") // <- jeśli Twój plik to Main.kt
+    mainClass.set("org.anjo.MainKt")
 }
 
 tasks.jar {

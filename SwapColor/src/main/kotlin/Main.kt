@@ -1,42 +1,29 @@
 package org.anjo
 
 import java.io.File
-import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
-const val headerSize = 54
-
+private const val DATA_OFFSET_POSITION = 10
 
 fun main(args: Array<String>) {
-        val path = args.first()
+    val files = args.firstOrNull()?.let(::File)?.listFiles { file -> file.extension == "bmp" }
+    if (files == null) {
+        println("Usage: SwapColor <folder with .bmp files>")
+        return
+    }
+    files.forEach { file ->
+        file.writeBytes(swapPixelBytes(file.readBytes()))
+        println("Swapped ${file.name}")
+    }
+}
 
-        val folder = File(path)
-        if(!folder.exists() || !folder.isDirectory) {
-                println("Incorrect folder: $path")
-        }
-
-        val bmpFiles = folder.listFiles {file -> file.extension == "bmp"} ?: return
-        bmpFiles.forEach {file ->
-                println("Processing: ${file.name}...")
-                try {
-                        RandomAccessFile(file, "rw").use { raf ->
-                                raf.seek(headerSize.toLong())
-
-                                val numPixels = (raf.length() - headerSize) / 2
-                                val buf = ByteArray(2)
-
-                                for( i in 0 until numPixels ) {
-                                        raf.readFully(buf)
-                                        buf[0] = (buf[0].toInt() xor buf[1].toInt()).toByte()
-                                        buf[1] = (buf[0].toInt() xor buf[1].toInt()).toByte()
-                                        buf[0] = (buf[0].toInt() xor buf[1].toInt()).toByte()
-
-                                        raf.seek(headerSize + i * 2L)
-                                        raf.write(buf)
-                                }
-                        }
-                } catch (e:Exception) {
-                        println("Error: ${e.message}")
-                }
-                println("Finished processing ${file.name}...")
-        }
+internal fun swapPixelBytes(bmp: ByteArray): ByteArray {
+    val start = ByteBuffer.wrap(bmp).order(ByteOrder.LITTLE_ENDIAN).getInt(DATA_OFFSET_POSITION)
+    val swapped = bmp.copyOf()
+    for (i in start until bmp.size - 1 step 2) {
+        swapped[i] = bmp[i + 1]
+        swapped[i + 1] = bmp[i]
+    }
+    return swapped
 }

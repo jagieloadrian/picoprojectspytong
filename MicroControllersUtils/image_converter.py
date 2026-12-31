@@ -57,7 +57,7 @@ def rgb_to_color565(r, g, b):
         int: Converted color value in the 16-bit color format (565).
     """
 
-    return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b & 0xF8)
+    return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
 
 
 def convert_to_bitmap(image_file, bits_requested):
@@ -118,7 +118,7 @@ def convert_to_bitmap(image_file, bits_requested):
     for i in range(0, bitmap_bits, 8):
         if i and i % (16 * 8) == 0:
             print("'\\\nb'", end="")
-        value = image_bitstring[i : i + 8]
+        value = image_bitstring[i : i + 8].ljust(8, "0")
         color = int(value, 2)
         print(f"\\x{color:02x}", end="")
 
