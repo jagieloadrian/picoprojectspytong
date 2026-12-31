@@ -1,6 +1,6 @@
 import stubs
 from modules.server import respond
-from modules.wifi import connectToWifi
+from modules.wifi import connectToWifi, reconnectIfLost
 
 
 class Oled:
@@ -25,6 +25,14 @@ def should_show_countdown_when_wifi_is_down():
     oled = Oled()
     assert connectToWifi(oled, {'ssid': 'a', 'password': 'b'}) is False
     assert oled.texts[1] == 'Timeout in 15s' and oled.texts[-1] == 'Timeout in 1s'
+
+
+def should_reconnect_only_when_wifi_is_lost():
+    for connected, attempts in ((True, 0), (False, 1)):
+        stubs.WLAN.connected = connected
+        stubs.WLAN.calls.clear()
+        reconnectIfLost({'ssid': 'a', 'password': 'b'})
+        assert len(stubs.WLAN.calls) == attempts
 
 
 def should_return_404_when_path_is_unknown():

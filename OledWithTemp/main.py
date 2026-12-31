@@ -8,7 +8,7 @@ from modules.displayFuncs import displayScroll
 from modules.sender import sendStats
 from modules.server import runServer
 from modules.ssd1306 import SSD1306_I2C
-from modules.wifi import connectToWifi, syncTime
+from modules.wifi import connectToWifi, keepConnected, syncTime
 
 OLED_WIDTH = 128
 OLED_HEIGHT = 32
@@ -32,7 +32,8 @@ async def sendStatsPeriodically(aht):
 async def run(oled, aht, config):
     await asyncio.gather(displayScroll(oled, aht, delay=0.03),
                          sendStatsPeriodically(aht),
-                         runServer(aht, config['deviceId']))
+                         runServer(aht, config['deviceId']),
+                         keepConnected(config))
 
 
 def main():
