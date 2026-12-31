@@ -48,13 +48,15 @@ You need a board with [MicroPython](https://micropython.org/download/) 1.21 or n
 | `ssid`, `password` | 2.4 GHz network |
 | `bssid` | Optional MAC address of one access point, for example `01:02:03:04:05:06`; empty means any. Not used by OledWithTemp |
 
+A lost connection is retried every 30 seconds, on LedRoundScreen128-7Pin with every refresh.
+
 ## Projects
 
 ### Epidemic
 
 People of three types (child, adult, senior) move on a grid and infect their neighbours. A lockdown starts when 25% of
 the population is infected. When nobody is infected any more, a new run starts. The state is saved in `game_state.json`
-and survives a restart.
+at the start of a run and every 50 generations, and survives a restart.
 
 | Key | Meaning |
 |---|---|
@@ -71,7 +73,7 @@ and survives a restart.
 ### ISSMapLocator
 
 Reads the position from [Open Notify](http://api.open-notify.org/iss-now.json) every 5 seconds and moves the map smoothly
-in between. The map takes about 500 KB of RAM, so the board needs PSRAM.
+in between. A red line shows the last orbit. The map takes about 500 KB of RAM, so the board needs PSRAM.
 
 | ST7789 | GPIO |
 |---|---|

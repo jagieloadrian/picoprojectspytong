@@ -7,9 +7,12 @@
   `tests/run.sh` (MicroPython in Docker) added. `env.json` is ignored by git, `env.example.json` is the template.
 - Decisions: Epidemic detects the board with `sys.platform` (no `deviceType`); the ISS day/night shading was removed,
   because the next lines overwrote it and it never reached the screen.
-- Open: nothing of the cleanup was checked on hardware. No project except LedRoundScreen128-7Pin reconnects after WiFi
-  is lost. Epidemic reports `population` higher than the people on the grid (random start positions collide) and writes
-  its state to flash every 2 generations. The ISS track keeps 240 frames, only a few seconds of flight.
+- Done (2026-12-31): all WiFi projects retry a lost connection every 30 seconds. Epidemic keeps exactly `population`
+  people on the grid (they used to vanish on colliding positions) and saves its state every 50 generations. The ISS
+  track keeps the last 1000 map pixels, about one orbit. Runs before this date have too high a `population`.
+- Decision: the ISS track is drawn into the frame before it is sent, so its length does not slow down SPI.
+- Open: nothing of the cleanup was checked on hardware.
+- Done (2026-12-31): cleaned `main` force-pushed. A checkout of an older commit overwrites the local `env.json`.
 - Next: treat the old WiFi password as leaked and change it (public repo, `refs/pull/*` on GitHub keep old commits).
 
 ## OledWithTemp (Pico 2 W + AHT10 + SSD1306)
